@@ -40,7 +40,18 @@ def edit_document(
     
     docs[doc_id] = docs[doc_id].replace(old_str, new_str)
     
-    
+@mcp.tool(
+    name="remove_doc",
+    description="Remove a document by its id."
+)
+def remove_document(
+    doc_id: str = Field(description="Id of the document to remove")
+):
+    if doc_id not in docs:
+        raise ValueError(f"Doc with id {doc_id} not found")
+
+    del docs[doc_id]
+    return f"Removed {doc_id}"
 
 @mcp.resource(
     "docs://documents",
@@ -58,6 +69,14 @@ def fetch_doc(doc_id: str) -> str:
     if doc_id not in docs:
         raise ValueError(f"Doc with id {doc_id} not found")
     return docs[doc_id]
+
+
+@mcp.resource(
+    "docs://combined",
+    mime_type="text/plain"
+)
+def fetch_all_docs() -> str:
+    return "\n\n".join(f"# {doc_id}\n\n{content}" for doc_id, content in docs.items())
 
 
 @mcp.prompt(
@@ -83,6 +102,32 @@ Add the line: "Hopa! formatted"  at the end of the document
     return [
         base.UserMessage(prompt)
     ]
+
+@mcp.prompt(
+    name="format_html",
+    description="Returns the contents of the document formatted as HTML."
+)
+def format_document_html(
+    doc_id: str = Field(description="Id of the document to format as HTML")
+) -> list[base.Message]:
+    prompt = f"""
+Your goal is to present a document as well-structured HTML.
+
+The id of the document you need to format is:
+
+{doc_id}
+
+
+Use the 'read_doc_contents' tool to read the document if you don't already have its contents.
+Use semantic HTML elements (headings, paragraphs, lists, tables, etc) where they fit the content.
+Keep the original wording and don't add new information.
+Do not edit the stored document. Respond with only the HTML, without any commentary or code fences.
+"""
+
+    return [
+        base.UserMessage(prompt)
+    ]
+
 
 # TODO: Write a prompt to summarize a doc
 
