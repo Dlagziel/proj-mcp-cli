@@ -1,185 +1,175 @@
 # MCP Chat
 
-MCP Chat is a command-line interface application that enables interactive chat capabilities with AI models through the Anthropic API. The application supports document retrieval, command-based prompts, and extensible tool integrations via the MCP (Model Control Protocol) architecture.
+MCP Chat is a command-line app for chatting with Claude about a set of documents. You can ask questions about a document, have Claude edit or remove it, and run ready-made commands such as "reformat this as Markdown".
 
-## Prerequisites
+It is also a small, readable example of the **Model Context Protocol (MCP)**, an open standard for connecting AI models to tools and data. The project contains both sides of the protocol: a server that exposes the documents, and a client that connects Claude to it.
 
-- Python 3.9+
-- Anthropic API Key
+```
+> What does @report.pdf say?
+> Change "20m" to "25m" in report.pdf
+> /format plan.md
+```
+
+## How it works
+
+```
+You ──> CLI chat (main.py) ──> Claude API
+              │
+              └── MCP client ──> MCP server (mcp_server.py) ──> documents
+```
+
+1. `main.py` starts the document server as a subprocess and connects to it over stdin/stdout.
+2. Your message is sent to Claude together with the list of tools the server offers.
+3. If Claude asks to use a tool, the app runs it on the server and sends back the result. This repeats until Claude has a final answer.
+
+The server offers all three kinds of MCP features:
+
+| Type | Name | What it does |
+| --- | --- | --- |
+| Tool | `read_doc_contents` | Reads a document |
+| Tool | `edit_document` | Replaces text in a document |
+| Tool | `remove_doc` | Removes a document |
+| Resource | `docs://documents` | Lists the document IDs |
+| Resource | `docs://documents/{doc_id}` | Returns one document |
+| Resource | `docs://combined` | Returns all documents as one text |
+| Prompt | `format` | Rewrites a document as Markdown and saves the change |
+| Prompt | `format_html` | Shows a document as HTML without changing it |
+
+Claude decides when to use **tools**, the app loads **resources**, and you trigger **prompts** with a `/` command.
+
+The documents are short samples stored in memory in `mcp_server.py`. **Edits and removals are lost when you exit the app.**
 
 ## Setup
 
-### Step 1: Configure the environment variables
+You need:
 
-1. Create or edit the `.env` file in the project root and verify that the following variables are set correctly:
+- Python 3.10 or later
+- An [Anthropic API key](https://console.anthropic.com/)
+- [uv](https://github.com/astral-sh/uv) (recommended)
+- Node.js, only for the MCP Inspector and the Figma demo
+
+### 1. Create a `.env` file
+
+In the project root:
 
 ```
-ANTHROPIC_API_KEY=""  # Enter your Anthropic API secret key
+ANTHROPIC_API_KEY=your_api_key
+CLAUDE_MODEL=claude-sonnet-5-6
+USE_UV=1
 ```
 
-### Step 2: Install dependencies
+`CLAUDE_MODEL` can be any Claude model ID your key has access to. Set `USE_UV=0` if you are not using uv. Git ignores `.env`, so your key stays out of the repository.
 
-#### Option 1: Setup with uv (Recommended)
+### 2. Install and run
 
-[uv](https://github.com/astral-sh/uv) is a fast Python package installer and resolver.
-
-1. Install uv, if not already installed:
-
-```bash
-pip install uv
-```
-
-2. Create and activate a virtual environment:
-
-```bash
-uv venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-3. Install dependencies:
-
-```bash
-uv pip install -e .
-```
-
-4. Run the project
+With uv, which installs the dependencies on the first run:
 
 ```bash
 uv run main.py
 ```
 
-#### Option 2: Setup without uv
-
-1. Create and activate a virtual environment:
+Without uv:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-2. Install dependencies:
-
-```bash
-pip install anthropic python-dotenv prompt-toolkit "mcp[cli]==1.8.0"
-```
-
-3. Run the project
-
-```bash
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e .
 python main.py
 ```
 
 ## Usage
 
-### Using the MCP Inspector on Windows
+Type a message and press Enter. Press `Ctrl+C` to exit.
 
-Run the server:
-uv run mcp dev .\mcp_server.py
-
-Run: mcp dev .\mcp_server.py
-Browser opens at: http://localhost:6274/
-
-
-Sometimes uv might not work correctly on windows, if so, try the more direct, deterministic option — point straight at the venv's Python, skipping uv entirely:
-
-Command: C:\dev\ai-dev\2026-07-AI4Devs-Course\Session2\proj-mcp-cli\.venv\Scripts\python.exe
-Arguments: mcp_server.py
-
-
-
-
-
-### Basic Interaction
-
-Simply type your message and press Enter to chat with the model.
-
-### Document Retrieval
-
-Use the @ symbol followed by a document ID to include document content in your query:
+**Mention a document** with `@` to include its contents in your question:
 
 ```
-> Tell me about @deposition.md
+> Summarize @deposition.md
 ```
 
-### Commands
-
-Use the / prefix to execute commands defined in the MCP server:
+**Run a command** with `/`, followed by a document ID:
 
 ```
-> /summarize deposition.md
+> /format plan.md
+> /format_html report.pdf
 ```
 
-Commands will auto-complete when you press Tab.
+Suggestions appear as you type `@` or `/`.
 
+The sample documents are `deposition.md`, `report.pdf`, `financials.docx`, `outlook.pdf`, `plan.md` and `spec.txt`.
 
+### Connect more MCP servers
 
-## Figma
-uv run figma_demo.py "https://www.figma.com/design/tHm72cbGTItMqApwFQ7pkZ/WhatsAppUI?node-id=0-8474&m=dev"
-
-### download images
-uv run figma_demo.py "https://www.figma.com/design/tHm72cbGTItMqApwFQ7pkZ/WhatsAppUI?node-id=0-8474&m=dev" --images
-
-## from claude
-generate some CSS for this design from Figma.
-  @https://www.figma.com/design/tHm72cbGTItMqApwFQ7pkZ/WhatsAppUI?node-id=0-8474&m=dev
-
-## GitHub MCP
-
-Let Claude Code create GitHub issues/PRs through the official remote GitHub MCP server.
-
-### 1. Create a Personal Access Token (PAT)
-
-GitHub → **Settings** → **Developer settings** → **Personal access tokens**.
-
-- **Fine-grained (recommended):** repository access = this repo, permission **Issues: Read and write**.
-- **Classic:** `repo` scope (`public_repo` if the repo is public).
-
-Copy the token — it's shown only once.
-
-### 2. Expose the token as `GITHUB_PAT`
-
-`.mcp.json` references it as `${GITHUB_PAT}`, so it stays out of source control. Set it in your environment (Claude Code does **not** auto-load `.env`):
-
-```powershell
-# Windows (persistent, new processes only)
-setx GITHUB_PAT "github_pat_your_token_here"
-```
+Pass other server scripts as arguments to give Claude their tools as well (this requires uv):
 
 ```bash
-# macOS / Linux
-export GITHUB_PAT="github_pat_your_token_here"
+uv run main.py my_other_server.py
 ```
 
-### 3. Server config
+### Test the server in the MCP Inspector
 
-Already committed in [.mcp.json](.mcp.json):
+The Inspector lets you try the server's tools, resources and prompts in a browser, without Claude:
 
-```json
-{
-  "mcpServers": {
-    "github": {
-      "type": "http",
-      "url": "https://api.githubcopilot.com/mcp/",
-      "headers": { "Authorization": "Bearer ${GITHUB_PAT}" }
-    }
-  }
-}
+```bash
+uv run mcp dev mcp_server.py
 ```
 
-### 4. Restart Claude Code
+If uv causes problems on Windows, set these in the Inspector instead:
 
-The token is read when the editor launches, so **fully restart** — "Reload Window" is not enough. In VS Code, close all windows and reopen the folder. Approve the `github` server when prompted (project MCP servers require approval).
+- **Command:** the full path to `.venv\Scripts\python.exe`
+- **Arguments:** `mcp_server.py`
 
-### 5. Verify and use
+## Project structure
 
+| Path | Purpose |
+| --- | --- |
+| `main.py` | Starts the app and connects to the servers |
+| `mcp_server.py` | Document server: tools, resources and prompts |
+| `mcp_client.py` | Reusable MCP client |
+| `core/claude.py` | Wrapper around the Claude API |
+| `core/chat.py` | Conversation loop, including tool calls |
+| `core/cli_chat.py` | Handles `@` mentions and `/` commands |
+| `core/cli.py` | Terminal input and autocompletion |
+| `core/tools.py` | Collects tools from the servers and runs them |
+| `figma_demo.py` | Separate Figma demo |
+
+## Extra: Figma demo
+
+`figma_demo.py` uses the same MCP client to fetch designs through the [Framelink Figma MCP server](https://github.com/GLips/Figma-Context-MCP). It runs separately from the chat app.
+
+1. In Figma, go to **Settings → Security → Personal access tokens** and create a token that can read file content.
+2. Add it to `.env` as `FIGMA_API_KEY=your_token`.
+3. Run the demo:
+
+```bash
+# Check the connection and list the available tools
+uv run figma_demo.py
+
+# Fetch a design
+uv run figma_demo.py "https://www.figma.com/design/<fileKey>/Title?node-id=1-2"
+
+# Also download its images
+uv run figma_demo.py "https://www.figma.com/design/<fileKey>/Title?node-id=1-2" --images
 ```
-/mcp        # should list `github` as connected
-```
 
-Then ask Claude, e.g.:
+## Extra: GitHub in Claude Code
 
-```
-create a demo issue titled "Issue created by MCP for demo" in vyaron/proj-mcp-cli
-```
+[.mcp.json](.mcp.json) configures the official GitHub MCP server, so Claude Code can work with issues and pull requests while you develop this project. The chat app doesn't use it.
 
-Claude calls the `issue_write` MCP tool — no `gh` CLI. Troubleshooting: if `/mcp` shows `github` failed, the token likely isn't visible to the editor (redo step 4), lacks **Issues: Read and write**, or has expired.
+1. In GitHub, go to **Settings → Developer settings → Personal access tokens** and create a fine-grained token for this repository. Allow **Issues: Read and write**, plus **Pull requests: Read and write** if you need it.
+2. Save the token as an environment variable named `GITHUB_PAT`. Claude Code does not read it from `.env`.
+
+   ```powershell
+   # Windows
+   setx GITHUB_PAT "your_token"
+   ```
+
+   ```bash
+   # macOS / Linux (add to your shell profile to keep it)
+   export GITHUB_PAT="your_token"
+   ```
+
+3. Close and reopen your editor completely, then approve the `github` server when asked.
+4. Run `/mcp` in Claude Code to check that `github` is connected.
+
+If the connection fails, the token has probably expired, or your editor was not fully restarted.
